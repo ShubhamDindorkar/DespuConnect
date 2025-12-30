@@ -73,3 +73,4 @@ export function AIBadge({ level, showIcon = true, className }: AIBadgeProps) {
   );
 }
 
+
