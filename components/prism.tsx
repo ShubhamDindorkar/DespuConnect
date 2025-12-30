@@ -67,7 +67,6 @@ const Prism: React.FC<PrismProps> = ({
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     let renderer: Renderer;
-    let gl: WebGLRenderingContext;
     
     try {
       renderer = new Renderer({
@@ -75,9 +74,8 @@ const Prism: React.FC<PrismProps> = ({
         alpha: transparent,
         antialias: false,
       });
-      gl = renderer.gl;
       
-      if (!gl) {
+      if (!renderer.gl) {
         console.error("WebGL context not available");
         return;
       }
@@ -85,22 +83,29 @@ const Prism: React.FC<PrismProps> = ({
       console.error("Failed to create WebGL renderer:", error);
       return;
     }
+    
+    const gl = renderer.gl;
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
 
-    Object.assign(gl.canvas.style, {
-      position: "absolute",
-      top: "0",
-      left: "0",
-      right: "0",
-      bottom: "0",
-      width: "100%",
-      height: "100%",
-      display: "block",
-      pointerEvents: "none",
-    } as Partial<CSSStyleDeclaration>);
-    container.appendChild(gl.canvas);
+    if (gl.canvas instanceof HTMLCanvasElement) {
+      Object.assign(gl.canvas.style, {
+        position: "absolute",
+        top: "0",
+        left: "0",
+        right: "0",
+        bottom: "0",
+        width: "100%",
+        height: "100%",
+        display: "block",
+        pointerEvents: "none",
+      } as Partial<CSSStyleDeclaration>);
+      container.appendChild(gl.canvas);
+    } else {
+      console.error("WebGL canvas is not an HTMLCanvasElement");
+      return;
+    }
 
     const vertex = /* glsl */ `
       attribute vec2 position;
@@ -253,7 +258,7 @@ const Prism: React.FC<PrismProps> = ({
         uInvHeight: { value: 1 / H },
         uMinAxis: { value: Math.min(BASE_HALF, H) },
         uPxScale: {
-          value: 1 / ((gl.drawingBufferHeight || 1) * 0.1 * SCALE),
+          value: 1 / ((renderer.gl.drawingBufferHeight || 1) * 0.1 * SCALE),
         },
         uTimeScale: { value: TS },
       },
@@ -264,11 +269,11 @@ const Prism: React.FC<PrismProps> = ({
       const w = container.clientWidth || 1;
       const h = container.clientHeight || 1;
       renderer.setSize(w, h);
-      iResBuf[0] = gl.drawingBufferWidth;
-      iResBuf[1] = gl.drawingBufferHeight;
+      iResBuf[0] = renderer.gl.drawingBufferWidth;
+      iResBuf[1] = renderer.gl.drawingBufferHeight;
       offsetPxBuf[0] = offX * dpr;
       offsetPxBuf[1] = offY * dpr;
-      program.uniforms.uPxScale.value = 1 / ((gl.drawingBufferHeight || 1) * 0.1 * SCALE);
+      program.uniforms.uPxScale.value = 1 / ((renderer.gl.drawingBufferHeight || 1) * 0.1 * SCALE);
     };
     const ro = new ResizeObserver(resize);
     ro.observe(container);
@@ -461,7 +466,9 @@ const Prism: React.FC<PrismProps> = ({
         if (io) io.disconnect();
         delete (container as PrismContainer).__prismIO;
       }
-      if (gl.canvas.parentElement === container) container.removeChild(gl.canvas);
+      if (renderer.gl.canvas instanceof HTMLCanvasElement && renderer.gl.canvas.parentElement === container) {
+        container.removeChild(renderer.gl.canvas);
+      }
     };
   }, [
     height,
